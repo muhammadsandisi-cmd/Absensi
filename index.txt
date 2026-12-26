@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--b:#f3f6f5;--s:#fff;--t:#14302b;--a:#0b6b57;--l:#cbd8d4;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--b:#0f1c19;--s:#172824;--t:#e6f1ee;--a:#3fbf9f;--l:#2f4842;color-scheme:dark}}
+body{margin:0;background:var(--b);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--s);border-bottom:3px solid var(--a);padding:12px 16px;font-weight:700;font-size:20px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px}
+main{max-width:900px;margin:auto;padding:0 16px 40px}
+input,select,button{font:inherit;padding:9px 12px;border:1px solid var(--l);border-radius:6px;background:var(--s);color:var(--t)}
+button{cursor:pointer;border-color:var(--a)}button.p,nav .on{background:var(--a);color:var(--s)}
+.f{display:grid;gap:10px;max-width:360px}.w{overflow-x:auto}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--l);padding:6px;text-align:left}
+video{width:100%;max-width:640px;border-radius:8px;transform:scaleX(-1)}
+.camwrap{position:relative;width:100%;max-width:640px;margin-top:8px}
+.camwrap canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;transform:scaleX(-1)}
+.prevwrap{position:relative;display:none;width:100%;max-width:360px;margin-top:8px}
+.prevwrap img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--l)}
+.prevwrap canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.hint{border:1px solid var(--l);background:var(--s);border-radius:6px;padding:10px 12px;font-size:14px;line-height:1.45}
+.hint:empty{display:none}
+.hint ul{margin:6px 0 0 18px;padding:0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button:disabled{opacity:.6;cursor:not-allowed}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+#msg{position:sticky;top:0;padding:8px 16px;background:var(--a);color:var(--s)}#msg:empty{display:none}
+#hasil{font-size:30px;font-weight:700;min-height:45px}
+</style></head><body>
+<header>Absensi Wajah SMP Penawa</header>
+<div id="msg" role="status"></div><nav id="nav"></nav><main id="v"></main>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script>
+const $=id=>document.getElementById(id), val=id=>$(id).value;
+let tok='',role='',stream,aktif=false,siap=false,siswa=[];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const msg=t=>{$('msg').textContent=t};
+const api=(a,d)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a,tok,d));
+const coba=f=>async()=>{try{msg('');await f()}catch(e){msg(e.message)}};
+const btn=(id,f)=>$(id).onclick=coba(f);
+const bulanIni=()=>new Date().toLocaleDateString('sv').slice(0,7);
+const tabel=(k,d)=>d.length?'<div class="w"><table><tr>'+k.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+d.map(r=>'<tr>'+k.map(x=>'<td>'+esc(r[x])+'</td>').join('')+'</tr>').join('')+'</table></div>':'<p>Belum ada data.</p>';
+const KOL=['NIS','Nama','Kelas','Hadir','Terlambat','Izin','Sakit','Alpa'];
+const akun='<input id="nis" placeholder="NIS"><input id="pin" type="password" placeholder="PIN">';
+
+async function model(){
+ if(siap)return;msg('Memuat model wajah...');
+ const u='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+ await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(u),faceapi.nets.faceLandmark68Net.loadFromUri(u),faceapi.nets.faceRecognitionNet.loadFromUri(u)]);
+ siap=true;msg('');
+}
+const deteksi=el=>faceapi.detectAllFaces(el,new faceapi.TinyFaceDetectorOptions({inputSize:416})).withFaceLandmarks().withFaceDescriptors();
+function stop(){aktif=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+
+const V={
+'Izin':()=>{$('v').innerHTML='<p>Izin dikirim pukul 04.00 - 07.00 WIB, Senin sampai Jumat.</p><div class="f">'+akun+'<select id="jenis"><option>Izin</option><option>Sakit</option></select><input id="alasan" placeholder="Alasan"><button class="p" id="go">Kirim izin</button></div>';
+ btn('go',async()=>msg(await api('izin',{nis:val('nis'),pin:val('pin'),jenis:val('jenis'),alasan:val('alasan')})))},
+'Laporan orang tua':()=>{$('v').innerHTML='<div class="f">'+akun+'<input id="bln" type="month" value="'+bulanIni()+'"><button class="p" id="go">Lihat laporan</button></div><div id="out"></div>';
+ btn('go',async()=>$('out').innerHTML=tabel(KOL,await api('laporan',{nis:val('nis'),pin:val('pin'),bulan:val('bln')})))},
+'Login petugas':()=>{$('v').innerHTML='<div class="f"><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password"><button class="p" id="go">Masuk</button></div>';
+ btn('go',async()=>{const r=await api('login',{u:val('u'),p:val('p')});tok=r.token;role=r.role;menu('Dashboard')})},
+'Dashboard':async()=>{const r=await api('dashboard'),n=s=>r.data.filter(x=>x.Status===s).length;
+ $('v').innerHTML='<p>'+r.tanggal+'. Terdaftar '+r.total+' orang. Hadir '+n('Hadir')+', terlambat '+n('Terlambat')+', izin '+n('Izin')+', sakit '+n('Sakit')+', alpa '+n('Alpa')+'.</p>'+tabel(['Nama','Kelas','Masuk','Pulang','Status','Ket'],r.data.slice().reverse())},
+'Scan wajah':()=>{$('v').innerHTML='<p>Berdiri sendiri menghadap kamera selama 2 detik.</p><button class="p" id="go">Mulai kamera</button><div id="hasil"></div><video id="cam" autoplay muted playsinline></video>';
+ btn('go',async()=>{stop();await model();
+  siswa=await api('siswa');const kenal=siswa.filter(s=>s.desc);
+  if(!kenal.length)throw new Error('Belum ada wajah terdaftar');
+  stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
+  $('cam').srcObject=stream;await $('cam').play();aktif=true;
+  const sesi=stream,jeda={};let calon='',n=0;
+  while(aktif&&stream===sesi){
+   const f=await deteksi($('cam'));
+   if(!aktif||stream!==sesi)break;
+   let id='';
+   if(f.length>1)$('hasil').textContent='Satu per satu, ya';
+   else if(f.length){const d=kenal.map(s=>({s,j:faceapi.euclideanDistance(f[0].descriptor,s.desc)})).sort((a,b)=>a.j-b.j);
+    if(d[0].j<0.45&&(!d[1]||d[1].j-d[0].j>0.05))id=d[0].s.nis;
+    else $('hasil').textContent='Wajah belum dikenali'}
+   n=id&&id===calon?n+1:1;calon=id;
+   if(id&&n>=3&&!(Date.now()-jeda[id]<60000)){
+    jeda[id]=Date.now();
+    try{$('hasil').textContent=(await api('scan',{nis:id})).pesan}
+    catch(e){delete jeda[id];msg(e.message)}
+   }
+   await new Promise(r=>setTimeout(r,250));
+  }})},
+'Daftar wajah':async()=>{
+ siswa=await api('siswa');
+ const hitungBelum=()=>siswa.filter(s=>!s.desc).length;
+ const isiOpsi=pilihNis=>{
+  const sel=$('pilih');if(!sel)return;
+  if(!siswa.length){sel.innerHTML='<option value="">Belum ada data siswa</option>';return;}
+  sel.innerHTML=siswa.map(s=>'<option value="'+esc(s.nis)+'"'+(s.nis===pilihNis?' selected':'')+'>'+esc(s.nama)+' ('+esc(s.kelas)+') - '+(s.desc?'sudah':'belum')+'</option>').join('');
+ };
+ const updateInfo=()=>{
+  const el=$('infoWajah');
+  if(el)el.textContent='Isi data di sheet Siswa. '+hitungBelum()+' dari '+siswa.length+' belum punya data wajah.';
+ };
+ $('v').innerHTML=
+  '<p id="infoWajah"></p>'+
+  '<div class="f" style="max-width:520px;margin-bottom:14px">'+
+   '<strong>1. Daftar wajah lewat kamera / foto</strong>'+
+   '<select id="pilih"></select>'+
+   '<div class="row">'+
+    '<button class="p" id="camGo">Mulai kamera</button>'+
+    '<button class="p" id="simpan" disabled>Simpan wajah</button>'+
+    '<button id="camStop" disabled>Stop kamera</button>'+
+   '</div>'+
+   '<div class="row">'+
+    '<button type="button" id="btnFotoCam">Ambil foto kamera</button>'+
+    '<button type="button" id="btnFotoFile">Pilih foto galeri</button>'+
+    '<input type="file" id="inFotoCam" accept="image/*" capture="user" style="display:none">'+
+    '<input type="file" id="inFotoFile" accept="image/*" style="display:none">'+
+   '</div>'+
+   '<div id="camSt">Klik "Mulai kamera", atau gunakan "Ambil foto kamera" / "Pilih foto galeri" bila live kamera diblokir.</div>'+
+   '<div id="camHint" class="hint"></div>'+
+  '</div>'+
+  '<div class="prevwrap" id="prevWrap"><img id="fotoPrev" alt="Pratinjau foto wajah"><canvas id="fotoOv"></canvas></div>'+
+  '<div class="camwrap"><video id="cam" autoplay muted playsinline></video><canvas id="ov"></canvas></div>'+
+  '<hr style="margin:20px 0;border:0;border-top:1px solid var(--l)">'+
+  '<div class="f" style="max-width:480px">'+
+   '<strong>2. Proses foto dari LinkFoto (opsional)</strong>'+
+   '<button id="go">Proses foto</button>'+
+  '</div>'+
+  '<div id="out"></div>';
+ const awal=(siswa.find(s=>!s.desc)||siswa[0]||{nis:''}).nis;
+ isiOpsi(awal);updateInfo();
+ let hasilDesc=null,sedangSimpan=false,sumberFoto=false,lastObjUrl='';
+ const bersihkanCanvas=()=>{
+  const ov=$('ov');if(ov)ov.getContext('2d').clearRect(0,0,ov.width,ov.height);
+  const fov=$('fotoOv');if(fov)fov.getContext('2d').clearRect(0,0,fov.width,fov.height);
+ };
+ const sembunyiPrev=()=>{
+  const pw=$('prevWrap');if(pw)pw.style.display='none';
+  if(lastObjUrl){URL.revokeObjectURL(lastObjUrl);lastObjUrl='';}
+  const fp=$('fotoPrev');if(fp)fp.removeAttribute('src');
+ };
+ const setStatus=t=>{const el=$('camSt');if(el)el.textContent=t;};
+ const setHint=h=>{const el=$('camHint');if(el)el.innerHTML=h;};
+ const resetTombolCam=()=>{
+  if($('camGo')){$('camGo').disabled=false;$('camGo').innerHTML='Mulai kamera';}
+  if($('camStop'))$('camStop').disabled=!stream;
+  if($('simpan'))$('simpan').disabled=!hasilDesc;
+ };
+ const bukaKamera=async()=>{
+  try{
+   return await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  }catch(e1){
+   return await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+  }
+ };
+ const diagKamera=async err=>{
+  const nm=err&&err.name?err.name:'Error';
+  const ms=err&&err.message?err.message:'Tidak diketahui';
+  const dalamFrame=(()=>{try{return window.self!==window.top;}catch(x){return true;}})();
+  const policy=document.permissionsPolicy||document.featurePolicy;
+  const izinPolicy=(policy&&typeof policy.allowsFeature==='function')?policy.allowsFeature('camera'):null;
+  let perm='tidak didukung';
+  try{
+   if(navigator.permissions&&navigator.permissions.query){
+    const p=await navigator.permissions.query({name:'camera'});
+    perm=p.state;
+   }
+  }catch(x){}
+  let jmlKam='tidak diketahui';
+  try{
+   if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices){
+    const d=await navigator.mediaDevices.enumerateDevices();
+    jmlKam=String(d.filter(x=>x.kind==='videoinput').length);
+   }
+  }catch(x){}
+  const tips=[];
+  if(izinPolicy===false){
+   tips.push('Halaman ini berada di dalam bingkai (iframe) yang <strong>memblokir izin kamera</strong> (sering terjadi di pratinjau editor, Google Sites, atau browser dalam WhatsApp/Instagram).');
+   tips.push('Buka alamat web app (<code>/exec</code>) langsung di tab baru Chrome atau Safari.');
+  }else if(nm==='NotAllowedError'||nm==='PermissionDeniedError'){
+   if(/system/i.test(ms)){
+    tips.push('Izin kamera di <strong>pengaturan perangkat/OS</strong> (Windows Settings &gt; Privacy &gt; Camera, macOS Privacy, atau izin aplikasi browser di HP) masih mati.');
+   }else if(perm==='granted'){
+    tips.push('Browser utama sudah mengizinkan kamera, tetapi <strong>sandbox iframe Google Apps Script</strong> (<code>googleusercontent.com</code>) masih menolak akses.');
+    tips.push('Pastikan aplikasi dibuka lewat alamat <code>/exec</code> langsung di tab baru Chrome/Safari, bukan lewat pratinjau editor atau aplikasi chat.');
+   }else{
+    tips.push('Cek ikon gembok/setelan situs di address bar &gt; pastikan <strong>Kamera: Izinkan</strong>, lalu muat ulang halaman.');
+    tips.push('Di Chrome, cek juga <code>chrome://settings/content/camera</code> pastikan tidak ada domain Google yang diblokir.');
+   }
+  }else if(nm==='NotReadableError'||nm==='TrackStartError'){
+   tips.push('Kamera sedang dipakai aplikasi atau tab lain (Zoom, Meet, OBS, atau tab browser lain). Tutup aplikasi tersebut lalu coba lagi.');
+  }else if(nm==='NotFoundError'||nm==='DevicesNotFoundError'){
+   tips.push('Tidak ada kamera yang terdeteksi di perangkat ini.');
+  }
+  tips.push('Sebagai solusi cepat yang selalu bisa, gunakan tombol <strong>Ambil foto kamera</strong> atau <strong>Pilih foto galeri</strong> di atas.');
+  return '<strong>Detail masalah kamera:</strong> '+esc(nm+' - '+ms)+
+   '<br><small>Status izin: '+esc(perm)+' | HTTPS: '+(window.isSecureContext?'ya':'tidak')+
+   ' | Dalam iframe: '+(dalamFrame?'ya':'tidak')+
+   ' | Kebijakan iframe kamera: '+(izinPolicy===null?'tidak diketahui':(izinPolicy?'diizinkan':'DIBLOKIR'))+
+   ' | Jumlah kamera: '+esc(jmlKam)+'</small>'+
+   '<ul>'+tips.map(t=>'<li>'+t+'</li>').join('')+'</ul>';
+ };
+ const prosesFileFoto=async file=>{
+  if(!file)return;
+  if(!siswa.length)throw new Error('Belum ada data siswa di sheet Siswa.');
+  stop();hasilDesc=null;sumberFoto=false;bersihkanCanvas();sembunyiPrev();setHint('');resetTombolCam();
+  $('btnFotoCam').disabled=true;$('btnFotoFile').disabled=true;$('simpan').disabled=true;
+  const labelAwal=$('btnFotoCam').innerHTML;
+  $('btnFotoCam').innerHTML='<span class="spin"></span>Mendeteksi...';
+  const url=URL.createObjectURL(file);
+  lastObjUrl=url;
+  try{
+   setStatus('Memuat model deteksi wajah...');
+   await model();
+   const img=new Image();
+   await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('File gambar tidak dapat dibaca.'));img.src=url;});
+   const prev=$('fotoPrev'),fov=$('fotoOv'),pw=$('prevWrap');
+   if(!prev||!fov||!pw)return;
+   prev.src=url;pw.style.display='block';
+   fov.width=img.naturalWidth;fov.height=img.naturalHeight;
+   setStatus('Mendeteksi wajah pada foto...');
+   const f=await deteksi(img);
+   const ctx=fov.getContext('2d');
+   ctx.clearRect(0,0,fov.width,fov.height);
+   f.forEach(item=>{
+    const b=item.detection.box;
+    ctx.strokeStyle=f.length===1?'#3fbf9f':'#e05252';
+    ctx.lineWidth=Math.max(3,Math.round(img.naturalWidth/160));
+    ctx.strokeRect(b.x,b.y,b.width,b.height);
+   });
+   if(f.length===1){
+    hasilDesc=Array.from(f[0].descriptor);
+    sumberFoto=true;
+    setStatus('Wajah terdeteksi dari foto! Klik "Simpan wajah".');
+    if(!sedangSimpan&&$('simpan'))$('simpan').disabled=false;
+   }else if(f.length>1){
+    setStatus('Terdeteksi '+f.length+' wajah pada foto. Gunakan foto 1 orang saja.');
+   }else{
+    setStatus('Wajah tidak terdeteksi pada foto. Pastikan foto terang dan menghadap lurus.');
+   }
+  }catch(e){
+   sembunyiPrev();setStatus('Gagal membaca foto.');throw e;
+  }finally{
+   if($('btnFotoCam')){$('btnFotoCam').disabled=false;$('btnFotoCam').innerHTML=labelAwal;}
+   if($('btnFotoFile'))$('btnFotoFile').disabled=false;
+   if($('inFotoCam'))$('inFotoCam').value='';
+   if($('inFotoFile'))$('inFotoFile').value='';
+  }
+ };
+ $('btnFotoCam').onclick=()=>$('inFotoCam').click();
+ $('btnFotoFile').onclick=()=>$('inFotoFile').click();
+ $('inFotoCam').onchange=coba(async()=>{if($('inFotoCam').files&&$('inFotoCam').files[0])await prosesFileFoto($('inFotoCam').files[0]);});
+ $('inFotoFile').onchange=coba(async()=>{if($('inFotoFile').files&&$('inFotoFile').files[0])await prosesFileFoto($('inFotoFile').files[0]);});
+ btn('camStop',async()=>{stop();hasilDesc=null;sumberFoto=false;bersihkanCanvas();sembunyiPrev();setStatus('Kamera dihentikan.');resetTombolCam();});
+ btn('camGo',async()=>{
+  if(!siswa.length)throw new Error('Belum ada data siswa di sheet Siswa.');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+   setHint('<strong>Detail masalah kamera:</strong> Browser tidak menyediakan <code>navigator.mediaDevices.getUserMedia</code>. Pastikan dibuka lewat HTTPS di Chrome/Safari, atau gunakan tombol <strong>Ambil foto kamera</strong> / <strong>Pilih foto galeri</strong> di atas.');
+   throw new Error('Browser tidak mendukung kamera atau halaman tidak dibuka lewat HTTPS.');
+  }
+  stop();hasilDesc=null;sumberFoto=false;bersihkanCanvas();sembunyiPrev();setHint('');
+  $('camGo').disabled=true;$('camGo').innerHTML='<span class="spin"></span>Meminta kamera...';
+  $('simpan').disabled=true;
+  let kamTerbuka=false;
+  try{
+   setStatus('Meminta izin kamera...');
+   stream=await bukaKamera();
+   const v=$('cam');if(!v){stop();return;}
+   v.srcObject=stream;await v.play();aktif=true;kamTerbuka=true;
+   $('camStop').disabled=false;
+   $('camGo').innerHTML='<span class="spin"></span>Memuat model...';
+   setStatus('Kamera aktif. Memuat model deteksi wajah...');
+   await model();
+   if(!aktif)return;
+   $('camGo').innerHTML='Kamera aktif';
+   const sesi=stream;
+   while(aktif&&stream===sesi){
+    const cam=$('cam'),ov=$('ov');
+    if(!cam||!ov||!aktif||stream!==sesi)break;
+    if(cam.readyState>=2&&cam.videoWidth>0&&cam.videoHeight>0){
+     if(ov.width!==cam.videoWidth||ov.height!==cam.videoHeight){
+      ov.width=cam.videoWidth;ov.height=cam.videoHeight;
+     }
+     const f=await deteksi(cam);
+     if(!aktif||stream!==sesi)break;
+     const ctx=ov.getContext('2d');
+     ctx.clearRect(0,0,ov.width,ov.height);
+     f.forEach(item=>{
+      const b=item.detection.box;
+      ctx.strokeStyle=f.length===1?'#3fbf9f':'#e05252';
+      ctx.lineWidth=3;
+      ctx.strokeRect(b.x,b.y,b.width,b.height);
+     });
+     if(f.length===1){
+      hasilDesc=Array.from(f[0].descriptor);
+      setStatus('Wajah terdeteksi! Klik "Simpan wajah".');
+      if(!sedangSimpan&&$('simpan'))$('simpan').disabled=false;
+     }else if(f.length>1){
+      hasilDesc=null;
+      setStatus('Terdeteksi '+f.length+' wajah. Pastikan hanya 1 orang di kamera.');
+      if($('simpan'))$('simpan').disabled=true;
+     }else{
+      hasilDesc=null;
+      setStatus('Arahkan 1 wajah ke tengah kamera.');
+      if($('simpan'))$('simpan').disabled=true;
+     }
+    }
+    await new Promise(r=>setTimeout(r,250));
+   }
+  }catch(e){
+   stop();hasilDesc=null;bersihkanCanvas();resetTombolCam();
+   if(!kamTerbuka){
+    setStatus('Gagal membuka kamera.');
+    setHint(await diagKamera(e));
+    const nm=e&&e.name?e.name:'Error';
+    const ms=e&&e.message?e.message:'';
+    throw new Error('Kamera ditolak/gagal ('+nm+(ms?': '+ms:'')+'). Lihat detail & tombol ambil foto di bawah.');
+   }
+   setStatus('Gagal memuat model deteksi wajah.');
+   throw e;
+  }finally{
+   if(!aktif)resetTombolCam();
+  }
+ });
+ btn('simpan',async()=>{
+  const nis=val('pilih');
+  if(!nis)throw new Error('Pilih siswa terlebih dahulu.');
+  if(!hasilDesc)throw new Error('Wajah belum terdeteksi. Arahkan wajah ke kamera atau ambil foto.');
+  sedangSimpan=true;$('simpan').disabled=true;
+  $('simpan').innerHTML='<span class="spin"></span>Menyimpan...';
+  try{
+   const desc=hasilDesc.slice();
+   await api('wajah',{nis:nis,desc:desc});
+   const target=siswa.find(s=>s.nis===nis);
+   if(target)target.desc=desc;
+   msg('Wajah '+(target?target.nama:nis)+' berhasil disimpan.');
+   if(sumberFoto){
+    hasilDesc=null;sumberFoto=false;sembunyiPrev();
+    setStatus('Foto tersimpan. Ambil atau pilih foto untuk siswa berikutnya.');
+   }
+   const berikutnya=siswa.find(s=>!s.desc);
+   isiOpsi(berikutnya?berikutnya.nis:nis);
+   updateInfo();
+  }finally{
+   sedangSimpan=false;
+   if($('simpan')){$('simpan').innerHTML='Simpan wajah';$('simpan').disabled=!hasilDesc;}
+  }
+ });
+ btn('go',async()=>{
+  const belum=siswa.filter(s=>!s.desc);
+  if(!belum.length){msg('Semua siswa sudah memiliki data wajah.');return;}
+  $('go').disabled=true;$('go').innerHTML='<span class="spin"></span>Memproses...';
+  try{
+   await model();const gagal=[];let i=0;
+   for(const s of belum){msg('Memproses '+(++i)+'/'+belum.length+': '+s.nama);
+    try{if(!s.foto)throw new Error('link foto kosong');
+     const img=await faceapi.fetchImage(await api('foto',{nis:s.nis})),f=await deteksi(img);
+     if(f.length!==1)throw new Error('terdeteksi '+f.length+' wajah');
+     const desc=Array.from(f[0].descriptor);
+     await api('wajah',{nis:s.nis,desc:desc});
+     s.desc=desc;
+    }catch(e){gagal.push({Nama:s.nama,Masalah:e.message})}}
+   updateInfo();isiOpsi(val('pilih'));
+   msg('Selesai. Gagal: '+gagal.length);$('out').innerHTML=gagal.length?tabel(['Nama','Masalah'],gagal):'';
+  }finally{
+   if($('go')){$('go').disabled=false;$('go').innerHTML='Proses foto';}
+  }
+ });
+},
+'Rekap':()=>{$('v').innerHTML='<input id="bln" type="month" value="'+bulanIni()+'"> <input id="kls" placeholder="Kelas (kosong = semua)"> <button class="p" id="go">Tampilkan</button> <button id="csv">Unduh CSV</button><div id="out"></div>';
+ let data=[];
+ const muat=async()=>{data=await api('rekap',{bulan:val('bln'),kelas:val('kls').trim()});$('out').innerHTML=tabel(KOL,data)};
+ btn('go',muat);
+ btn('csv',async()=>{await muat();
+  const t=[KOL].concat(data.map(r=>KOL.map(k=>r[k]))).map(r=>r.map(x=>'"'+String(x).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='rekap-'+val('bln')+'.csv';document.body.appendChild(a);a.click();a.remove()})},
+'Sinkronisasi':()=>{$('v').innerHTML='<p>Kirim notifikasi yang belum terkirim ke orang tua. Biarkan halaman terbuka sampai selesai.</p><button class="p" id="go">Sinkronkan sekarang</button>';
+ btn('go',async()=>{$('go').disabled=true;let total=0;
+  try{let r;do{r=await api('sinkron');total+=r.kirim;msg('Terkirim '+total+', sisa '+r.sisa);
+   if(r.error){msg('Berhenti: '+r.error+'. Terkirim '+total);break}
+   if(r.sisa){msg('Terkirim '+total+', sisa '+r.sisa+'. Istirahat 1 menit...');await new Promise(x=>setTimeout(x,60000))}}while(r.sisa&&$('go'))}
+  finally{if($('go'))$('go').disabled=false}})},
+'Pengaturan':()=>{$('v').innerHTML='<div class="f"><input id="tk" type="password" placeholder="Token Fonnte"><button class="p" id="s1">Simpan token</button><hr><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password baru (min. 8)"><select id="r"><option value="admin">Admin</option><option value="guru">Guru piket</option></select><button class="p" id="s2">Simpan akun</button></div>';
+ btn('s1',async()=>{await api('token',{v:val('tk')});msg('Token disimpan')});
+ btn('s2',async()=>{await api('user',{u:val('u'),p:val('p'),role:val('r')});msg('Akun disimpan')})}
+};
+function menu(aktifkan){
+ let m=['Izin','Laporan orang tua','Login petugas'];
+ if(tok)m=['Dashboard','Scan wajah','Rekap'].concat(role==='admin'?['Daftar wajah','Sinkronisasi','Pengaturan']:[],['Keluar']);
+ $('nav').innerHTML=m.map(x=>'<button class="'+(x===aktifkan?'on':'')+'">'+x+'</button>').join('');
+ [...$('nav').children].forEach(b=>b.onclick=coba(async()=>{
+  if(b.textContent==='Keluar'){tok=role='';stop();menu('Login petugas')}else menu(b.textContent)}));
+ stop();$('v').innerHTML='<p>Memuat...</p>';coba(async()=>V[aktifkan]())();
+}
+menu('Izin');
+</script></body></html>
