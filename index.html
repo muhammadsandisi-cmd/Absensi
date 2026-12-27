@@ -74,7 +74,7 @@ async function model(){
  await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(u),faceapi.nets.faceLandmark68Net.loadFromUri(u),faceapi.nets.faceRecognitionNet.loadFromUri(u)]);
  siap=true;msg('');
 }
-const deteksi=el=>faceapi.detectAllFaces(el,new faceapi.TinyFaceDetectorOptions({inputSize:416})).withFaceLandmarks().withFaceDescriptors();
+const deteksi=el=>faceapi.detectAllFaces(el,new faceapi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.35})).withFaceLandmarks().withFaceDescriptors();
 function stop(){aktif=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 
 let timer,urut=0,lama=null;const foto={},antreFoto=[];let ambilFoto=false;
@@ -144,8 +144,8 @@ async function loop(sesi,kenal){
     g.strokeStyle=!k?'#b3261e':jeda[k.nis]?'#19c463':'#ffcc00';g.strokeRect(b.x,b.y,b.width,b.height);
    }
    hitung=kini;asing=adaAsing?asing+1:0;
-   if(Date.now()>tahan){if(asing>=3)notif('no','WAJAH TIDAK DIKENALI');else if(!f.length)notif('','Memindai wajah...')}
-  }catch(e){msg(e.message)}
+   if(Date.now()>tahan){if(asing>=3)notif('no','WAJAH TIDAK DIKENALI');else if(!f.length)notif('warn','Wajah belum terlihat. Tambah cahaya dari depan');else if(!adaAsing)notif('','Wajah terlihat, mencocokkan...')}
+  }catch(e){notif('no','Error: '+e.message)}
   await new Promise(r=>setTimeout(r,200));
  }
 }
