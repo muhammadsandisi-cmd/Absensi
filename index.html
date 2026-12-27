@@ -28,6 +28,24 @@ button:disabled{opacity:.6;cursor:not-allowed}
 @keyframes sp{to{transform:rotate(360deg)}}
 #msg{position:sticky;top:0;padding:8px 16px;background:var(--a);color:var(--s)}#msg:empty{display:none}
 #hasil{font-size:30px;font-weight:700;min-height:45px}
+
+main{max-width:1200px}
+.live{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.panel{background:var(--s);border-top:5px solid #ffcc00;border-radius:10px;padding:12px}
+.panel h2{margin:0 0 8px;font-size:16px;text-transform:uppercase;color:#0b7a3b;letter-spacing:1px}
+.stat{display:flex;gap:8px;margin-bottom:12px}.stat div{flex:1;background:#0b7a3b;color:#fff;border-radius:8px;padding:8px;text-align:center}
+.stat b{display:block;font-size:30px;color:#ffcc00}
+#notif{margin-top:8px;padding:14px;border-radius:8px;text-align:center;font-size:22px;font-weight:800;background:var(--b)}
+#notif.ok{background:#0b7a3b;color:#fff}#notif.warn{background:#ffcc00;color:#14302b}#notif.no{background:#b3261e;color:#fff}
+#tower{max-height:65vh;overflow-y:auto}
+.br{display:flex;align-items:center;gap:10px;padding:6px 8px;margin-bottom:4px;background:var(--b);border-left:6px solid #0b7a3b;border-radius:6px}
+.br .no{width:30px;font:italic 800 20px system-ui}.br .nm{flex:1;min-width:0;font-weight:700}.br .nm small{display:block;font-weight:400}
+.br time{font:700 18px ui-monospace,monospace}
+.av{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#0b7a3b;color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.tag{font-size:12px;font-weight:800;padding:3px 7px;border-radius:4px;background:#0b7a3b;color:#fff}.tag.y{background:#ffcc00;color:#14302b}
+.br.baru{animation:masuk .5s ease-out,kilat 4s}
+@keyframes masuk{from{transform:translateX(100%);opacity:0}}
+@keyframes kilat{0%,60%{background:#ffcc00;color:#14302b}}
 </style></head><body>
 <header>Absensi Wajah SMP Penawa</header>
 <div id="msg" role="status"></div><nav id="nav"></nav><main id="v"></main>
@@ -59,6 +77,78 @@ async function model(){
 const deteksi=el=>faceapi.detectAllFaces(el,new faceapi.TinyFaceDetectorOptions({inputSize:416})).withFaceLandmarks().withFaceDescriptors();
 function stop(){aktif=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 
+let timer,urut=0,lama=null;const foto={},antreFoto=[];let ambilFoto=false;
+function notif(c,t){const e=$('notif');if(e){e.className=c;e.textContent=t}}
+async function muat(){
+ const no=++urut,r=await api('dashboard');
+ if(no!==urut||!$('tower'))return;
+ const murid=new Set(siswa.filter(s=>(s.role||'siswa').toLowerCase()==='siswa').map(s=>s.nis));
+ const data=r.data.filter(x=>x.Masuk||x.Pulang),m=data.filter(x=>murid.has(x.NIS));
+ $('cH').textContent=m.length;$('cB').textContent=Math.max(0,murid.size-m.length);
+ $('cT').textContent=m.filter(x=>x.Status==='Terlambat').length;
+ $('cI').textContent=r.data.filter(x=>murid.has(x.NIS)&&!x.Masuk&&!x.Pulang&&(x.Status==='Izin'||x.Status==='Sakit')).length;
+ const datang=data.slice().sort((a,b)=>(a.Masuk||a.Pulang).localeCompare(b.Masuk||b.Pulang)).map(x=>x.NIS);
+ const list=data.slice().sort((a,b)=>(b.Pulang||b.Masuk).localeCompare(a.Pulang||a.Masuk));
+ const t=$('tower'),pos={};[...t.children].forEach(e=>pos[e.dataset.k]=e.offsetTop);
+ const kunci=x=>x.NIS+(x.Pulang?'p':'m');
+ t.innerHTML=list.map(x=>{const telat=x.Status==='Terlambat'&&!x.Pulang;
+  return'<div class="br'+(lama&&!lama.has(kunci(x))?' baru':'')+'" data-k="'+esc(x.NIS)+'"><span class="no">'+(datang.indexOf(x.NIS)+1)+'</span>'+
+  (foto[x.NIS]?'<img class="av" alt="" src="'+foto[x.NIS]+'">':'<span class="av" data-f="'+esc(x.NIS)+'">'+esc(x.Nama.charAt(0))+'</span>')+
+  '<span class="nm">'+esc(x.Nama)+'<small>Kelas '+esc(x.Kelas)+'</small></span><time>'+esc(x.Pulang||x.Masuk)+'</time><span class="tag'+(telat?' y':'')+'">'+(x.Pulang?'PULANG':telat?'TERLAMBAT':'HADIR')+'</span></div>'}).join('')||'<p>Belum ada siswa yang absen hari ini.</p>';
+ lama=new Set(list.map(kunci));
+ [...t.children].forEach(e=>{const y=pos[e.dataset.k];if(y!==undefined&&y!==e.offsetTop&&!e.classList.contains('baru'))e.animate([{transform:'translateY('+(y-e.offsetTop)+'px)'},{transform:'none'}],500)});
+ list.forEach(x=>{if(foto[x.NIS]===undefined){foto[x.NIS]='';antreFoto.push(x.NIS)}});
+ muatFoto();
+}
+function pasangFoto(nis){document.querySelectorAll('[data-f]').forEach(e=>{if(e.dataset.f===nis){const i=new Image();i.className='av';i.alt='';i.src=foto[nis];e.replaceWith(i)}})}
+async function muatFoto(){
+ if(ambilFoto)return;ambilFoto=true;
+ while(antreFoto.length){const nis=antreFoto.shift();
+  try{const u=await api('thumb',{nis});if(u){foto[nis]=u;pasangFoto(nis)}}catch(e){}}
+ ambilFoto=false;
+}
+function potong(v,b){const c=document.createElement('canvas');c.width=c.height=96;const s=Math.max(b.width,b.height);
+ c.getContext('2d').drawImage(v,b.x+(b.width-s)/2,b.y+(b.height-s)/2,s,s,0,0,96,96);return c.toDataURL('image/jpeg',.8)}
+async function mulai(){
+ stop();$('go').disabled=true;
+ try{
+  await model();siswa=await api('siswa');
+  const kenal=siswa.filter(s=>s.desc);
+  if(!kenal.length)throw new Error('Belum ada wajah terdaftar');
+  const s=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
+  if(!$('cam')){s.getTracks().forEach(t=>t.stop());return}
+  stream=s;aktif=true;$('cam').srcObject=s;await $('cam').play();$('off').disabled=false;
+  notif('','Memindai wajah...');
+  loop(s,kenal);
+ }catch(e){stop();if($('go'))$('go').disabled=false;throw e}
+}
+async function loop(sesi,kenal){
+ const jeda={};let hitung={},asing=0,tahan=0;
+ const jalan=()=>aktif&&stream===sesi&&$('cam');
+ while(jalan()){
+  try{
+   const v=$('cam'),f=await deteksi(v);if(!jalan())break;
+   const c=$('box');c.width=v.videoWidth;c.height=v.videoHeight;const g=c.getContext('2d');g.lineWidth=5;
+   const kini={};let adaAsing=false;
+   for(const w of f){
+    const d=kenal.map(s=>({s,j:faceapi.euclideanDistance(w.descriptor,s.desc)})).sort((a,b)=>a.j-b.j);
+    const k=d[0].j<0.45&&(!d[1]||d[1].j-d[0].j>0.05)?d[0].s:null,b=w.detection.box;
+    if(k){const n=kini[k.nis]=(hitung[k.nis]||0)+1;
+     if(n>=3&&!(Date.now()-jeda[k.nis]<60000)){jeda[k.nis]=Date.now();
+      if(!foto[k.nis])foto[k.nis]=potong(v,b);
+      api('scan',{nis:k.nis}).then(r=>{tahan=Date.now()+3000;
+        notif(/sudah|libur/i.test(r.pesan)?'warn':'ok',r.pesan);pasangFoto(k.nis);return muat()})
+       .catch(e=>{delete jeda[k.nis];msg(e.message)});
+     }
+    }else adaAsing=true;
+    g.strokeStyle=!k?'#b3261e':jeda[k.nis]?'#19c463':'#ffcc00';g.strokeRect(b.x,b.y,b.width,b.height);
+   }
+   hitung=kini;asing=adaAsing?asing+1:0;
+   if(Date.now()>tahan){if(asing>=3)notif('no','WAJAH TIDAK DIKENALI');else if(!f.length)notif('','Memindai wajah...')}
+  }catch(e){msg(e.message)}
+  await new Promise(r=>setTimeout(r,200));
+ }
+}
 const V={
 'Izin':()=>{$('v').innerHTML='<p>Izin dikirim pukul 04.00 - 07.00 WIB, Senin sampai Jumat.</p><div class="f">'+akun+'<select id="jenis"><option>Izin</option><option>Sakit</option></select><input id="alasan" placeholder="Alasan"><button class="p" id="go">Kirim izin</button></div>';
  btn('go',async()=>msg(await api('izin',{nis:val('nis'),pin:val('pin'),jenis:val('jenis'),alasan:val('alasan')})))},
@@ -66,31 +156,16 @@ const V={
  btn('go',async()=>$('out').innerHTML=tabel(KOL,await api('laporan',{nis:val('nis'),pin:val('pin'),bulan:val('bln')})))},
 'Login petugas':()=>{$('v').innerHTML='<div class="f"><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password"><button class="p" id="go">Masuk</button></div>';
  btn('go',async()=>{const r=await api('login',{u:val('u'),p:val('p')});tok=r.token;role=r.role;menu('Dashboard')})},
-'Dashboard':async()=>{const r=await api('dashboard'),n=s=>r.data.filter(x=>x.Status===s).length;
- $('v').innerHTML='<p>'+r.tanggal+'. Terdaftar '+r.total+' orang. Hadir '+n('Hadir')+', terlambat '+n('Terlambat')+', izin '+n('Izin')+', sakit '+n('Sakit')+', alpa '+n('Alpa')+'.</p>'+tabel(['Nama','Kelas','Masuk','Pulang','Status','Ket'],r.data.slice().reverse())},
-'Scan wajah':()=>{$('v').innerHTML='<p>Berdiri sendiri menghadap kamera selama 2 detik.</p><button class="p" id="go">Mulai kamera</button><div id="hasil"></div><video id="cam" autoplay muted playsinline></video>';
- btn('go',async()=>{stop();await model();
-  siswa=await api('siswa');const kenal=siswa.filter(s=>s.desc);
-  if(!kenal.length)throw new Error('Belum ada wajah terdaftar');
-  stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
-  $('cam').srcObject=stream;await $('cam').play();aktif=true;
-  const sesi=stream,jeda={};let calon='',n=0;
-  while(aktif&&stream===sesi){
-   const f=await deteksi($('cam'));
-   if(!aktif||stream!==sesi)break;
-   let id='';
-   if(f.length>1)$('hasil').textContent='Satu per satu, ya';
-   else if(f.length){const d=kenal.map(s=>({s,j:faceapi.euclideanDistance(f[0].descriptor,s.desc)})).sort((a,b)=>a.j-b.j);
-    if(d[0].j<0.45&&(!d[1]||d[1].j-d[0].j>0.05))id=d[0].s.nis;
-    else $('hasil').textContent='Wajah belum dikenali'}
-   n=id&&id===calon?n+1:1;calon=id;
-   if(id&&n>=3&&!(Date.now()-jeda[id]<60000)){
-    jeda[id]=Date.now();
-    try{$('hasil').textContent=(await api('scan',{nis:id})).pesan}
-    catch(e){delete jeda[id];msg(e.message)}
-   }
-   await new Promise(r=>setTimeout(r,250));
-  }})},
+'Dashboard':async()=>{
+ $('v').innerHTML='<div class="stat"><div><b id="cH">-</b>Siswa hadir</div><div><b id="cB">-</b>Belum hadir</div><div><b id="cT">-</b>Terlambat</div><div><b id="cI">-</b>Izin / Sakit</div></div>'+
+ '<div class="live"><section class="panel"><h2>Kamera scan</h2><div class="row"><button class="p" id="go">MULAI SCAN WAJAH</button><button id="off" disabled>HENTIKAN SCAN</button></div>'+
+ '<div class="camwrap"><video id="cam" autoplay muted playsinline></video><canvas id="box"></canvas></div><div id="notif" role="status">Kamera belum aktif</div></section>'+
+ '<section class="panel"><h2>&#9679; Live absensi siswa</h2><div id="tower"></div></section></div>';
+ siswa=await api('siswa');
+ clearInterval(timer);timer=setInterval(()=>{if(!$('tower'))return clearInterval(timer);muat().catch(e=>msg(e.message))},15000);
+ btn('go',mulai);
+ btn('off',async()=>{stop();$('go').disabled=false;$('off').disabled=true;$('box').width=$('box').width;notif('','Scan dihentikan')});
+ await muat()},
 'Daftar wajah':async()=>{
  siswa=await api('siswa');
  const hitungBelum=()=>siswa.filter(s=>!s.desc).length;
@@ -389,7 +464,7 @@ const V={
 };
 function menu(aktifkan){
  let m=['Izin','Laporan orang tua','Login petugas'];
- if(tok)m=['Dashboard','Scan wajah','Rekap'].concat(role==='admin'?['Daftar wajah','Sinkronisasi','Pengaturan']:[],['Keluar']);
+ if(tok)m=['Dashboard','Rekap'].concat(role==='admin'?['Daftar wajah','Sinkronisasi','Pengaturan']:[],['Keluar']);
  $('nav').innerHTML=m.map(x=>'<button class="'+(x===aktifkan?'on':'')+'">'+x+'</button>').join('');
  [...$('nav').children].forEach(b=>b.onclick=coba(async()=>{
   if(b.textContent==='Keluar'){tok=role='';stop();menu('Login petugas')}else menu(b.textContent)}));
