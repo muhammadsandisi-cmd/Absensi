@@ -46,7 +46,50 @@ main{max-width:1200px}
 .br.baru{animation:masuk .5s ease-out,kilat 4s}
 @keyframes masuk{from{transform:translateX(100%);opacity:0}}
 @keyframes kilat{0%,60%{background:#ffcc00;color:#14302b}}
-</style></head><body>
+</style><!-- TEMA UI: hapus blok ini untuk kembali ke tampilan lama -->
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--b:#f2f6ff;--s:#fff;--t:#172044;--a:#0a8f6a;--l:#dfe5f5;--sh:0 10px 30px rgba(40,60,140,.11)}
+@media(prefers-color-scheme:dark){:root{--b:#0d1224;--s:#171e36;--t:#eef1ff;--a:#20b98c;--l:#2c3657;--sh:0 10px 30px rgba(0,0,0,.4)}}
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;min-height:100vh;background:radial-gradient(900px 500px at 0 0,rgba(16,185,129,.16),transparent),radial-gradient(900px 500px at 100% 10%,rgba(99,102,241,.16),transparent),var(--b)}
+header{border:0;padding:20px 24px;color:#fff;font-weight:800;font-size:22px;background:linear-gradient(115deg,#047857,#0d9488 50%,#4f46e5);box-shadow:var(--sh);border-bottom:4px solid #ffcc00}
+header::before{content:'🎓';margin-right:10px}
+nav{max-width:1200px;margin:auto;padding:14px 16px;gap:8px}
+input,select,button{border-radius:12px;border:1px solid var(--l);padding:10px 16px}
+input:focus,select:focus,button:focus-visible{outline:3px solid #818cf8;outline-offset:1px}
+button{font-weight:600;transition:transform .15s,box-shadow .15s,filter .15s}
+button:hover:not(:disabled){transform:translateY(-2px);box-shadow:var(--sh)}
+button:disabled{opacity:.45;cursor:default}
+button.p,nav .on{border-color:transparent;color:#fff;background:linear-gradient(120deg,#059669,#0d9488)}
+nav button{border-radius:99px}
+#off:not(:disabled){border-color:transparent;color:#fff;background:linear-gradient(120deg,#e11d48,#f97316)}
+.f{background:var(--s);padding:22px;border-radius:20px;box-shadow:var(--sh);margin:12px auto}
+.stat{flex-wrap:wrap;gap:14px}
+.stat div{min-width:130px;border-radius:20px;padding:16px;font-weight:600;box-shadow:var(--sh);background:linear-gradient(135deg,#047857,#10b981)}
+.stat div:nth-child(2){background:linear-gradient(135deg,#1d4ed8,#6366f1)}
+.stat div:nth-child(3){background:linear-gradient(135deg,#c2410c,#f59e0b)}
+.stat div:nth-child(4){background:linear-gradient(135deg,#7e22ce,#db2777)}
+.stat b{color:#fff;font-size:40px;font-weight:800;line-height:1.1}
+.panel{border:1px solid var(--l);border-radius:22px;padding:18px;box-shadow:var(--sh)}
+.panel h2{color:var(--a);font-weight:800;margin-bottom:14px}
+.camwrap{margin:14px auto 0}
+.camwrap video{display:block;width:100%;aspect-ratio:auto 4/3;border-radius:18px;background:linear-gradient(135deg,#1e1b4b,#134e4a)}
+#notif{border-radius:16px;font-size:20px}
+#notif.ok{background:linear-gradient(120deg,#047857,#10b981)}
+#notif.warn{background:linear-gradient(120deg,#f59e0b,#fde047)}
+#notif.no{background:linear-gradient(120deg,#be123c,#f43f5e)}
+.br{border:1px solid var(--l);border-left:6px solid #10b981;border-radius:16px;padding:10px 12px;margin-bottom:10px;background:var(--s)}
+.br:nth-child(3n+2){border-left-color:#6366f1}.br:nth-child(3n){border-left-color:#ec4899}
+.br .no{color:var(--a)}
+.av{width:50px;height:50px;box-shadow:0 0 0 3px #ffcc00}
+.tag{border-radius:99px;padding:5px 12px}
+.w{background:var(--s);border-radius:18px;box-shadow:var(--sh);margin-top:14px}
+th{background:linear-gradient(120deg,#047857,#4f46e5);color:#fff}
+td,th{padding:11px 14px}tr:nth-child(even) td{background:rgba(99,102,241,.07)}
+#msg{font-weight:600;background:linear-gradient(120deg,#4f46e5,#0d9488);color:#fff;z-index:9}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head><body>
 <header>Absensi Wajah SMP Penawa</header>
 <div id="msg" role="status"></div><nav id="nav"></nav><main id="v"></main>
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
@@ -137,7 +180,7 @@ async function loop(sesi,kenal){
      if(n>=3&&!(Date.now()-jeda[k.nis]<60000)){jeda[k.nis]=Date.now();
       if(!foto[k.nis])foto[k.nis]=potong(v,b);
       api('scan',{nis:k.nis}).then(r=>{tahan=Date.now()+3000;
-        notif(/sudah|libur/i.test(r.pesan)?'warn':'ok',r.pesan);pasangFoto(k.nis);return muat()})
+        notif(/sudah|libur/i.test(r.pesan)?'warn':'ok',r.pesan);ucap(k.nama,r.pesan);pasangFoto(k.nis);return muat()})
        .catch(e=>{delete jeda[k.nis];msg(e.message)});
      }
     }else adaAsing=true;
@@ -471,4 +514,49 @@ function menu(aktifkan){
  stop();$('v').innerHTML='<p>Memuat...</p>';coba(async()=>V[aktifkan]())();
 }
 menu('Izin');
-</script></body></html>
+</script><!-- TAMBAHAN: jam besar, suara, running text -->
+<style>
+body{padding-bottom:56px}
+#jam{text-align:center;color:#fff;border-radius:18px;padding:10px;margin-bottom:12px;background:linear-gradient(135deg,#047857,#10b981)}
+#jam.telat{background:linear-gradient(135deg,#be123c,#f97316)}
+#jam b{display:block;font:800 clamp(48px,8vw,76px)/1.1 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#jam span{font-weight:700}
+#jalan{position:fixed;left:0;right:0;bottom:0;overflow:hidden;white-space:nowrap;background:linear-gradient(90deg,#047857,#4f46e5);color:#fff;border-top:4px solid #ffcc00;padding:10px 0;font-weight:700;font-size:18px;z-index:20}
+#jalan span{display:inline-block;animation:jalan var(--d,25s) linear infinite!important}
+@keyframes jalan{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+</style>
+<div id="jalan"><span></span></div>
+<script>
+function teksJalan(t){const s=document.querySelector('#jalan span');s.textContent=t;s.style.setProperty('--d',Math.max(20,t.length/5)+'s')}
+const TEKS_AWAL='Selamat datang di SMP Penawa 🌿 Wajib absen wajah terlebih dahulu sebelum masuk kelas. Batas hadir pukul 07.00. Yuk, datang tepat waktu!';
+teksJalan(TEKS_AWAL);
+api('teks').then(t=>{if(t)teksJalan(t)}).catch(()=>{});
+
+function ucap(nama,pesan){
+ if(!window.speechSynthesis||/sudah|libur|dibuka/i.test(pesan))return;
+ const kata=/ pulang /.test(pesan)?'Sampai jumpa, '+nama+'! Hati-hati di jalan, ya!':/Terlambat/.test(pesan)?nama+', kamu terlambat, ya. Besok lebih pagi, semangat!':'Selamat pagi, '+nama+'! Semangat belajar, ya!';
+ const u=new SpeechSynthesisUtterance('Wajah terdeteksi! '+kata),v=speechSynthesis.getVoices();
+ u.voice=v.find(x=>/google/i.test(x.name)&&/^id/i.test(x.lang))||v.find(x=>/^id/i.test(x.lang))||null;
+ u.lang='id-ID';u.rate=1.05;u.pitch=1.15;speechSynthesis.speak(u);
+}
+if(window.speechSynthesis)speechSynthesis.getVoices();
+
+function detak(){
+ const e=document.getElementById('jam');if(!e)return;
+ const n=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Jakarta'}));
+ const d=n.getHours()*3600+n.getMinutes()*60+n.getSeconds(),p=x=>String(x).padStart(2,'0');
+ const libur=n.getDay()%6===0,sisa=7*3600+60-d;
+ e.className=!libur&&sisa<=0&&d<13*3600?'telat':'';
+ e.querySelector('b').textContent=p(n.getHours())+':'+p(n.getMinutes())+':'+p(n.getSeconds());
+ e.querySelector('span').textContent=n.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' • '+(libur?'Hari libur':sisa>0?'Sisa waktu '+(sisa>=3600?Math.floor(sisa/3600)+':':'')+p(Math.floor(sisa/60)%60)+':'+p(sisa%60):d<13*3600?'SUDAH TERLAMBAT!':'Waktu pulang');
+}
+setInterval(detak,1000);
+const dashLama=V['Dashboard'];
+V['Dashboard']=()=>{const janji=dashLama();document.querySelector('.live .panel').insertAdjacentHTML('afterbegin','<div id="jam" role="timer"><b></b><span></span></div>');detak();return janji};
+const aturLama=V['Pengaturan'];
+V['Pengaturan']=()=>{aturLama();
+ $('v').insertAdjacentHTML('beforeend','<div class="f"><label for="rt">Running text</label><textarea id="rt" rows="4" maxlength="500"></textarea><button class="p" id="s3">Simpan running text</button></div>');
+ $('rt').value=document.querySelector('#jalan span').textContent;
+ btn('s3',async()=>{const t=val('rt').trim()||TEKS_AWAL;await api('teksSimpan',{v:t});teksJalan(t);msg('Running text disimpan')})};
+</script>
+</body></html>
